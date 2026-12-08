@@ -1,0 +1,12 @@
+[package]
+name = "roborustcopy"
+version = "0.1.0"
+edition = "2024"
+description = "A faithful, high-performance Rust implementation of Microsoft Robocopy for Linux"
+license = "MIT"
+
+[dependencies]
+libc = "0.2"
+
+[dev-dependencies]
+tempfile = "3"

@@ -1,0 +1,112 @@
+# RoboRustCopy (`roborustcopy`)
+
+A faithful, high-performance Rust implementation of Microsoft's `robocopy.exe` (Robust File Copy) for Linux, preserving authentic `/SWITCH` command-line syntax, classic tabular reporting, `.rcj` job files, multi-threaded transfers, restartable mode, and bitmapped exit codes.
+
+## Installation
+
+```bash
+cargo build --release
+install -Dm755 target/release/roborustcopy ~/.local/bin/roborustcopy
+```
+
+## Quick Start
+
+```bash
+# Mirror a directory tree (dry-run first with /L)
+roborustcopy /path/to/src /path/to/dst /MIR /L
+roborustcopy /path/to/src /path/to/dst /MIR
+
+# Multi-threaded copy with exclusions and logging
+roborustcopy /home/user/project /mnt/backup/project /E /MT:8 /XD target node_modules /XF *.tmp /R:3 /W:5 /LOG+:/tmp/backup.log /TEE
+
+# Restartable copy for large files
+roborustcopy /mnt/source /mnt/dest *.iso /Z /R:5 /W:10
+
+# Save and replay a reusable .rcj job
+roborustcopy /path/to/src /path/to/dst /MIR /R:2 /W:5 /SAVE:daily_backup /QUIT
+roborustcopy /JOB:daily_backup.rcj
+```
+
+## Syntax
+
+```text
+roborustcopy <source> <destination> [<file>[ ...]] [<options>]
+```
+
+Switches are case-insensitive (`/mir`, `/MIR`, `/Mt:8`). Linux absolute paths (such as `/home/user/src` or `/tmp/skip.txt` after `/XF` or `/XD`) are automatically disambiguated from `/SWITCH` flags.
+
+## Supported Switches
+
+### Copy Options
+| Switch | Description |
+| :--- | :--- |
+| `/S` | Copy subdirectories, excluding empty directories. |
+| `/E` | Copy subdirectories, including empty directories. |
+| `/LEV:n` | Copy only the top `n` levels of the source directory tree. |
+| `/Z` | Restartable mode (writes `.<name>.roborustcopy.part` + `.meta` and resumes on retry). |
+| `/CREATE` | Create directory tree and zero-length files only. |
+| `/SL` | Copy symbolic links as links instead of dereferencing targets. |
+| `/COPY:flags` | File properties to copy (`D`=Data, `A`=Attributes/mode, `T`=Timestamps, `S`=Security/mode, `O`=Owner, `U`=Auditing). Default: `DAT`. |
+| `/DCOPY:flags` | Directory properties to copy (`D`=Data, `A`=Attributes/mode, `T`=Timestamps). Default: `DA`. |
+| `/COPYALL` | Equivalent to `/COPY:DATSOU`. |
+| `/NOCOPY` | Copy no file info (useful with `/PURGE`). |
+| `/PURGE` | Delete destination files and directories that no longer exist in source. |
+| `/MIR` | Mirror directory tree (equivalent to `/E` + `/PURGE`). |
+| `/MOV` | Move files (delete source files after successful copy). |
+| `/MOVE` | Move files and directories (delete source files and emptied subdirs after copy). |
+| `/FFT` | Assume FAT file times (2-second timestamp granularity). |
+| `/DST` | Compensate for 1-hour Daylight Saving Time differences. |
+| `/XJ` | Exclude symbolic links (both files and directories). |
+| `/XJD` | Exclude symbolic links for directories. |
+| `/XJF` | Exclude symbolic links for files. |
+| `/MT[:n]` | Multi-threaded copy with `n` threads (default `8`, range `1..=128`). Incompatible with `/IPG`. |
+| `/IPG:ms` | Inter-packet gap in milliseconds between 64 KiB chunks. Incompatible with `/MT`. |
+
+### File Selection Options
+| Switch | Description |
+| :--- | :--- |
+| `/IF` | Include the following file patterns/names until the next switch. |
+| `/XF file [...]` | Exclude files matching names, wildcards (`*`, `?`), or full paths. |
+| `/XD dir [...]` | Exclude directories matching names, wildcards, relative paths, or full paths. |
+| `/XC` | Exclude Changed files (same timestamp, different size). |
+| `/XN` | Exclude Newer source files. |
+| `/XO` | Exclude Older source files. |
+| `/XL` | Exclude Lonely files (present only in source). |
+| `/XX` | Exclude Extra files and directories (present only in destination). |
+| `/IS` | Include Same files (force re-copy). |
+| `/IT` | Include Tweaked files (same timestamp & size, different mode). |
+| `/MAX:n` / `/MIN:n` | Exclude files larger / smaller than `n` bytes (supports `K`, `M`, `G`, `T` suffixes). |
+| `/MAXAGE:n` / `/MINAGE:n` | Exclude files older / newer than `n` days (`n < 1900`) or `YYYYMMDD` date. |
+| `/MAXLAD:n` / `/MINLAD:n` | Same as above using last access time (`atime`). |
+| `/IA:[H][R][X]` / `/XA:[H][R][X]` | Include / exclude by Linux attributes: `H`=dotfile, `R`=read-only (`!0o200`), `X`=executable (`0o111`). |
+
+### Retry, Monitoring, Logging & Job Options
+| Switch | Description |
+| :--- | :--- |
+| `/R:n` | Number of retries on failed copies (default `1000000`). |
+| `/W:n` | Wait time in seconds between retries (default `30`). |
+| `/MON:n` / `/MOT:m` | Monitor source tree; re-run when `n` changes occur or after `m` minutes if changed. |
+| `/L` | List-only (dry-run: performs no copy, timestamp, or delete operations). |
+| `/X` / `/V` | Report all extra files (`/X`) or verbose skipped files (`/V`). |
+| `/TS` / `/FP` / `/BYTES` | Show timestamps (`/TS`), full source paths (`/FP`), or raw byte sizes (`/BYTES`). |
+| `/NS` / `/NC` / `/NFL` / `/NDL` / `/NP` | Suppress size, class, file list, dir list, or progress output. |
+| `/NJH` / `/NJS` | Suppress job header (`/NJH`) or job summary (`/NJS`). |
+| `/LOG:file` / `/LOG+:file` | Write or append output to `file` (also `/UNILOG:` / `/UNILOG+:`). |
+| `/TEE` | Output to stdout in addition to the log file. |
+| `/JOB:name` / `/SAVE:name` | Load or save parameters from/to a `.rcj` job file. |
+| `/QUIT` / `/NOSD` / `/NODD` / `/SD:p` / `/DD:p` | Job control switches. |
+
+## Bitmapped Exit Codes
+
+RoboRustCopy returns Microsoft Robocopy's standard bitmapped exit codes:
+
+| Code | Meaning |
+| :--- | :--- |
+| `0` | No files were copied. No failures occurred. |
+| `1` | One or more files/directories were copied successfully. |
+| `2` | Extra files or directories were detected in destination. |
+| `4` | Mismatched files or directories (file vs directory conflict) were detected. |
+| `8` | Some files or directories could not be copied (retry limit exceeded). |
+| `16` | Serious/fatal error (invalid CLI parameters, missing source directory, or log open error). |
+
+Combinations are bitwise ORs (e.g., `3` = files copied + extras detected). Any exit code `>= 8` indicates at least one failure.
