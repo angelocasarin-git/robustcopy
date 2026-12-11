@@ -1,6 +1,6 @@
 # RobustCopy (`robustcopy`)
 
-A faithful, high-performance Rust implementation of Microsoft's `robocopy.exe` (Robust File Copy) for Linux, preserving authentic `/SWITCH` command-line syntax, classic tabular reporting, `.rcj` job files, multi-threaded transfers, restartable mode, and bitmapped exit codes.
+A high-performance Rust file copy and sync CLI (Command-Line Interface) for Linux, inspired by Microsoft's `robocopy.exe` (Robust File Copy), preserving `/SWITCH` command-line syntax alongside Unix/Linux flags, classic tabular reporting, `.rcj` job files, multi-threaded transfers, restartable mode, and bitmapped exit codes.
 
 ## Installation
 

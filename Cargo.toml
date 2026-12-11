@@ -2,7 +2,7 @@
 name = "robustcopy"
 version = "0.1.0"
 edition = "2024"
-description = "A faithful, high-performance Rust implementation of Microsoft Robocopy for Linux"
+description = "A high-performance Rust file copy and sync CLI for Linux, inspired by Microsoft Robocopy"
 license = "MIT"
 
 [dependencies]
