@@ -20,11 +20,12 @@ enum ListMode {
 
 const KNOWN_SWITCHES: &[&str] = &[
     "?", "S", "E", "LEV", "Z", "PURGE", "MIR", "MOV", "MOVE", "CREATE", "SL", "COPY", "COPYALL",
-    "NOCOPY", "DCOPY", "FFT", "DST", "XJ", "XJD", "XJF", "MT", "IPG", "IF", "XF", "XD", "XC", "XN",
-    "XO", "XL", "XX", "IS", "IT", "MAX", "MIN", "MAXAGE", "MINAGE", "MAXLAD", "MINLAD", "IA", "XA",
-    "R", "W", "MON", "MOT", "L", "V", "X", "TS", "FP", "BYTES", "NS", "NC", "NFL", "NDL", "NP",
-    "NJH", "NJS", "TEE", "LOG", "LOG+", "UNILOG", "UNILOG+", "JOB", "SAVE", "QUIT", "NOSD", "NODD",
-    "SD", "DD",
+    "NOCOPY", "DCOPY", "NODCOPY", "TIMFIX", "J", "SPARSE", "FFT", "DST", "XJ", "XJD", "XJF",
+    "MT", "IPG", "IOMAXSIZE", "IORATE", "THRESHOLD", "IF", "XF", "XD", "XC", "XN", "XO", "XL",
+    "XX", "IS", "IT", "MAX", "MIN", "MAXAGE", "MINAGE", "MAXLAD", "MINLAD", "IA", "XA", "R", "W",
+    "RH", "PF", "MON", "MOT", "L", "V", "X", "TS", "FP", "BYTES", "NS", "NC", "NFL", "NDL", "NP",
+    "ETA", "NJH", "NJS", "TEE", "LOG", "LOG+", "UNILOG", "UNILOG+", "JOB", "SAVE", "QUIT", "NOSD",
+    "NODD", "SD", "DD",
 ];
 
 /// Returns true only when `tok` looks like a Robocopy `/SWITCH` rather than a Linux path.
@@ -106,6 +107,10 @@ fn map_long_flag(name: &str) -> Option<&'static str> {
         "copyall" | "copy-all" => Some("COPYALL"),
         "nocopy" | "no-copy" => Some("NOCOPY"),
         "dcopy" | "dir-copy" => Some("DCOPY"),
+        "nodcopy" | "no-dcopy" => Some("NODCOPY"),
+        "timfix" => Some("TIMFIX"),
+        "j" | "unbuffered" => Some("J"),
+        "sparse" => Some("SPARSE"),
         "fft" | "fat-times" => Some("FFT"),
         "dst" => Some("DST"),
         "xj" | "exclude-symlinks" => Some("XJ"),
@@ -113,6 +118,9 @@ fn map_long_flag(name: &str) -> Option<&'static str> {
         "xjf" | "exclude-file-symlinks" => Some("XJF"),
         "mt" | "threads" => Some("MT"),
         "ipg" => Some("IPG"),
+        "iomaxsize" | "io-max-size" => Some("IOMAXSIZE"),
+        "iorate" | "io-rate" => Some("IORATE"),
+        "threshold" | "io-threshold" => Some("THRESHOLD"),
         "if" | "include" => Some("IF"),
         "xf" | "exclude" => Some("XF"),
         "xd" | "exclude-dir" => Some("XD"),
@@ -133,6 +141,8 @@ fn map_long_flag(name: &str) -> Option<&'static str> {
         "xa" | "exclude-attrs" => Some("XA"),
         "r" | "retries" | "retry" => Some("R"),
         "w" | "wait" => Some("W"),
+        "rh" | "run-hours" => Some("RH"),
+        "pf" | "per-file" => Some("PF"),
         "mon" | "monitor-changes" => Some("MON"),
         "mot" | "monitor-time" => Some("MOT"),
         "l" | "list-only" | "dry-run" => Some("L"),
@@ -146,6 +156,7 @@ fn map_long_flag(name: &str) -> Option<&'static str> {
         "nfl" | "no-file-list" => Some("NFL"),
         "ndl" | "no-dir-list" => Some("NDL"),
         "np" | "no-progress" => Some("NP"),
+        "eta" => Some("ETA"),
         "njh" | "no-job-header" => Some("NJH"),
         "njs" | "no-job-summary" => Some("NJS"),
         "tee" => Some("TEE"),
@@ -185,7 +196,11 @@ fn switch_requires_value(key: &str) -> bool {
         "LEV"
             | "COPY"
             | "DCOPY"
+            | "SPARSE"
             | "IPG"
+            | "IOMAXSIZE"
+            | "IORATE"
+            | "THRESHOLD"
             | "MAX"
             | "MIN"
             | "MAXAGE"
@@ -196,6 +211,7 @@ fn switch_requires_value(key: &str) -> bool {
             | "XA"
             | "R"
             | "W"
+            | "RH"
             | "MON"
             | "MOT"
             | "LOG"
@@ -428,6 +444,26 @@ fn apply_switch_key(
             cfg.dcopy_flags = DirCopyFlags::from_str_flags(v)
                 .map_err(|_| format!("Invalid Parameter : \"{tok}\""))?;
         }
+        "NODCOPY" => {
+            forbid_val()?;
+            cfg.dcopy_flags = DirCopyFlags::none();
+        }
+        "TIMFIX" => {
+            forbid_val()?;
+            cfg.timfix = true;
+        }
+        "J" => {
+            forbid_val()?;
+            cfg.unbuffered = true;
+        }
+        "SPARSE" => {
+            let v = require_val("SPARSE")?;
+            match v.to_ascii_uppercase().as_str() {
+                "YES" | "Y" | "1" | "TRUE" => cfg.sparse = Some(true),
+                "NO" | "N" | "0" | "FALSE" => cfg.sparse = Some(false),
+                _ => return Err(format!("Invalid Parameter : \"{tok}\" (/SPARSE expects YES or NO)")),
+            }
+        }
         "FFT" => {
             forbid_val()?;
             cfg.fat_times = true;
@@ -469,6 +505,27 @@ fn apply_switch_key(
                 .parse()
                 .map_err(|_| format!("Invalid Parameter : \"{tok}\""))?;
             cfg.ipg_ms = Some(ms);
+        }
+        "IOMAXSIZE" => {
+            let v = require_val("IOMAXSIZE")?;
+            let sz = parse_byte_size(v).map_err(|_| format!("Invalid Parameter : \"{tok}\""))?;
+            if sz == 0 {
+                return Err(format!("Invalid Parameter : \"{tok}\" (/IOMAXSIZE must be > 0)"));
+            }
+            cfg.io_max_size = Some(sz);
+        }
+        "IORATE" => {
+            let v = require_val("IORATE")?;
+            let rate = parse_byte_size(v).map_err(|_| format!("Invalid Parameter : \"{tok}\""))?;
+            if rate == 0 {
+                return Err(format!("Invalid Parameter : \"{tok}\" (/IORATE must be > 0)"));
+            }
+            cfg.io_rate = Some(rate);
+        }
+        "THRESHOLD" => {
+            let v = require_val("THRESHOLD")?;
+            cfg.io_threshold =
+                Some(parse_byte_size(v).map_err(|_| format!("Invalid Parameter : \"{tok}\""))?);
         }
         "IF" => {
             forbid_val()?;
@@ -566,6 +623,15 @@ fn apply_switch_key(
                 .parse()
                 .map_err(|_| format!("Invalid Parameter : \"{tok}\""))?;
         }
+        "RH" => {
+            let v = require_val("RH")?;
+            cfg.run_hours =
+                Some(parse_run_hours(v).map_err(|_| format!("Invalid Parameter : \"{tok}\""))?);
+        }
+        "PF" => {
+            forbid_val()?;
+            cfg.per_file = true;
+        }
         "MON" => {
             let v = require_val("MON")?;
             cfg.mon_changes = Some(
@@ -623,6 +689,10 @@ fn apply_switch_key(
         "NP" => {
             forbid_val()?;
             cfg.no_progress = true;
+        }
+        "ETA" => {
+            forbid_val()?;
+            cfg.eta = true;
         }
         "NJH" => {
             forbid_val()?;
@@ -726,6 +796,30 @@ fn apply_switch_key(
     }
 
     Ok(())
+}
+
+pub fn parse_run_hours(s: &str) -> Result<(u16, u16), String> {
+    let (a, b) = s
+        .trim()
+        .split_once('-')
+        .ok_or_else(|| "Expected HHMM-HHMM".to_string())?;
+    let parse_hhmm = |part: &str| -> Result<u16, String> {
+        if part.len() != 4 || !part.chars().all(|c| c.is_ascii_digit()) {
+            return Err("Expected 4-digit HHMM".to_string());
+        }
+        let hh: u16 = part[..2].parse().map_err(|_| "Bad hour".to_string())?;
+        let mm: u16 = part[2..].parse().map_err(|_| "Bad minute".to_string())?;
+        if hh > 23 || mm > 59 {
+            return Err("Hour or minute out of range".to_string());
+        }
+        Ok(hh * 60 + mm)
+    };
+    let start = parse_hhmm(a)?;
+    let end = parse_hhmm(b)?;
+    if start == end {
+        return Err("Start and end run hours cannot be equal".to_string());
+    }
+    Ok((start, end))
 }
 
 pub fn parse_byte_size(s: &str) -> Result<u64, String> {
@@ -1118,6 +1212,10 @@ pub fn help_text() -> &'static str {
                        (flags : D=Data, A=Attributes/mode, T=Timestamps).
            /COPYALL :: COPY ALL file info (equivalent to /COPY:DATSOU).
             /NOCOPY :: COPY NO file info (useful with /PURGE).
+           /NODCOPY :: COPY NO directory info (overrides /DCOPY).
+            /TIMFIX :: FIX file TIMes on all files, even skipped ones.
+                 /J :: copy using unbuffered I/O (O_DIRECT when supported).
+     /SPARSE:YES|NO :: copy sparse files (YES) or write zero-filled (NO).
 
              /PURGE :: delete dest files/dirs that no longer exist in source.
                /MIR :: MIRror a directory tree (equivalent to /E plus /PURGE).
@@ -1136,6 +1234,9 @@ pub fn help_text() -> &'static str {
                        n must be at least 1 and not greater than 128.
                        This option is incompatible with /IPG.
              /IPG:n :: Inter-Packet Gap (ms), to free bandwidth on slow lines.
+       /IOMAXSIZE:n :: requested max I/O size per read/write cycle (K/M/G).
+          /IORATE:n :: requested I/O rate in bytes/sec (supports K/M/G).
+       /THRESHOLD:n :: file size threshold for /IORATE & /IOMAXSIZE (K/M/G).
 
 ::
 :: File Selection Options :
@@ -1171,6 +1272,8 @@ pub fn help_text() -> &'static str {
 ::
                /R:n :: number of Retries on failed copies: default 1 million.
                /W:n :: Wait time between retries: default is 30 seconds.
+      /RH:hhmm-hhmm :: Run Hours - times when new copies may be started.
+                /PF :: check run hours on a Per File (not per pass) basis.
 
 ::
 :: Monitoring Options :
@@ -1193,6 +1296,7 @@ pub fn help_text() -> &'static str {
                /NFL :: No File List - don't log file names.
                /NDL :: No Directory List - don't log directory names.
                 /NP :: No Progress - don't display percentage copied.
+               /ETA :: show Estimated Time of Arrival of copied files.
 
           /LOG:file :: output status to LOG file (overwrite existing log).
          /LOG+:file :: output status to LOG file (append to existing log).
@@ -1405,5 +1509,67 @@ mod tests {
 
         let err_short = parse_args(&s(&["/tmp/a", "/tmp/b", "-q"])).unwrap_err();
         assert!(err_short.contains("-q"));
+    }
+
+    #[test]
+    fn parses_v02_io_sparse_timfix_nodcopy_eta_and_run_hours() {
+        let out = parse_args(&s(&[
+            "/tmp/src",
+            "/tmp/dst",
+            "/DCOPY:DAT",
+            "/NODCOPY",
+            "/TIMFIX",
+            "/J",
+            "/SPARSE:YES",
+            "/ETA",
+            "/IOMAXSIZE:128K",
+            "/IORATE:10M",
+            "/THRESHOLD:1M",
+            "/RH:2200-0600",
+            "/PF",
+        ]))
+        .unwrap();
+
+        let ParseOutcome::Run(cfg) = out else {
+            panic!("expected Run");
+        };
+        assert_eq!(cfg.dcopy_flags, DirCopyFlags::none());
+        assert!(cfg.timfix && cfg.unbuffered && cfg.eta && cfg.per_file);
+        assert_eq!(cfg.sparse, Some(true));
+        assert_eq!(cfg.io_max_size, Some(128 * 1024));
+        assert_eq!(cfg.io_rate, Some(10 * 1024 * 1024));
+        assert_eq!(cfg.io_threshold, Some(1024 * 1024));
+        assert_eq!(cfg.run_hours, Some((22 * 60, 6 * 60)));
+
+        // Unix aliases + contraprova for invalid /RH and /SPARSE
+        let out2 = parse_args(&s(&[
+            "/tmp/src",
+            "/tmp/dst",
+            "--no-dcopy",
+            "--timfix",
+            "--unbuffered",
+            "--sparse",
+            "no",
+            "--eta",
+            "--io-max-size",
+            "64K",
+            "--io-rate",
+            "2M",
+            "--io-threshold",
+            "512K",
+            "--run-hours",
+            "0830-1745",
+            "--per-file",
+        ]))
+        .unwrap();
+        let ParseOutcome::Run(cfg2) = out2 else {
+            panic!("expected Run");
+        };
+        assert_eq!(cfg2.sparse, Some(false));
+        assert_eq!(cfg2.run_hours, Some((8 * 60 + 30, 17 * 60 + 45)));
+
+        assert!(parse_args(&s(&["/tmp/a", "/tmp/b", "/RH:2500-0600"])).is_err());
+        assert!(parse_args(&s(&["/tmp/a", "/tmp/b", "/RH:1200-1200"])).is_err());
+        assert!(parse_args(&s(&["/tmp/a", "/tmp/b", "/SPARSE:MAYBE"])).is_err());
     }
 }

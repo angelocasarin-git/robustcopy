@@ -5,8 +5,8 @@ use crate::filter::{
     system_time_to_epoch_nanos,
 };
 use crate::fs_ops::{
-    apply_dir_metadata, apply_file_metadata, copy_file_with_options, is_restart_temp_name,
-    remove_extra_dir_all, remove_extra_file,
+    apply_dir_metadata, apply_file_metadata, apply_timestamps, copy_file_with_options,
+    is_restart_temp_name, remove_extra_dir_all, remove_extra_file,
 };
 use crate::output::{Logger, log_directory, log_file, print_header, print_summary};
 use crate::stats::RunStats;
@@ -26,6 +26,7 @@ struct CopyTask {
     display_path: PathBuf,
     src_meta: Metadata,
     class: FileClass,
+    dst_same_size: bool,
     ensure_parent_dir: Option<(PathBuf, Metadata)>,
 }
 
@@ -145,6 +146,13 @@ fn run_single_pass(
     let started_at = SystemTime::now();
     let pass_start = Instant::now();
     print_header(logger, cfg, started_at);
+
+    if let Some((start_min, end_min)) = cfg.run_hours
+        && !cfg.list_only
+        && !wait_for_run_window(start_min, end_min, logger, interrupted)
+    {
+        return 16;
+    }
 
     let stats = Arc::new(RunStats::default());
 
@@ -432,12 +440,17 @@ fn walk_dir(
                     None
                 };
 
+                let dst_same_size = dst_file_meta
+                    .as_ref()
+                    .map(|dm| dm.len() == fmeta.len())
+                    .unwrap_or(false);
                 let task = CopyTask {
                     src_path: fpath,
                     dst_path: dst_file,
                     display_path,
                     src_meta: fmeta,
                     class,
+                    dst_same_size,
                     ensure_parent_dir: parent_info,
                 };
                 ctx.pending_tasks.push(task);
@@ -663,12 +676,24 @@ fn execute_copy_task(
             stats.record_file_failed(size);
             return;
         }
+        if cfg.per_file
+            && let Some((start_min, end_min)) = cfg.run_hours
+            && !wait_for_run_window(start_min, end_min, logger, interrupted)
+        {
+            stats.record_file_failed(size);
+            return;
+        }
 
         let t0 = Instant::now();
         let res = match task.class {
             FileClass::Tweaked if !cfg.include_same => {
                 // Only attributes/timestamps differ on Tweaked unless /IS is also requested.
                 apply_file_metadata(&task.dst_path, &task.src_meta, cfg.copy_flags, false)
+            }
+            FileClass::Newer | FileClass::Older
+                if cfg.timfix && task.dst_same_size && !cfg.include_same =>
+            {
+                apply_timestamps(&task.dst_path, &task.src_meta, false)
             }
             _ => copy_file_with_options(
                 &task.src_path,
@@ -806,4 +831,64 @@ fn count_snapshot_diffs(
         }
     }
     diffs
+}
+
+fn local_minutes_of_day() -> u16 {
+    let now = SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map(|d| d.as_secs() as libc::time_t)
+        .unwrap_or(0);
+    let mut tm: libc::tm = unsafe { std::mem::zeroed() };
+    unsafe {
+        libc::localtime_r(&now, &mut tm);
+    }
+    ((tm.tm_hour as u16) * 60) + (tm.tm_min as u16)
+}
+
+fn in_run_window(now_min: u16, start_min: u16, end_min: u16) -> bool {
+    if start_min < end_min {
+        now_min >= start_min && now_min < end_min
+    } else {
+        // Overnight window (e.g. 22:00-06:00)
+        now_min >= start_min || now_min < end_min
+    }
+}
+
+fn wait_for_run_window(
+    start_min: u16,
+    end_min: u16,
+    logger: &Logger,
+    interrupted: &AtomicBool,
+) -> bool {
+    if in_run_window(local_minutes_of_day(), start_min, end_min) {
+        return true;
+    }
+    logger.line(&format!(
+        "Waiting for run hours window ({:02}:{:02}-{:02}:{:02})...",
+        start_min / 60,
+        start_min % 60,
+        end_min / 60,
+        end_min % 60
+    ));
+    while !in_run_window(local_minutes_of_day(), start_min, end_min) {
+        if interrupted.load(Ordering::Relaxed) {
+            return false;
+        }
+        thread::sleep(Duration::from_secs(1));
+    }
+    true
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn run_window_daytime_and_overnight() {
+        assert!(in_run_window(9 * 60, 8 * 60, 17 * 60));
+        assert!(!in_run_window(17 * 60, 8 * 60, 17 * 60));
+        assert!(in_run_window(23 * 60, 22 * 60, 6 * 60));
+        assert!(in_run_window(2 * 60, 22 * 60, 6 * 60));
+        assert!(!in_run_window(12 * 60, 22 * 60, 6 * 60));
+    }
 }

@@ -620,3 +620,57 @@ fn hybrid_unix_flags_and_invalid_unix_flag_contraprova() {
     assert_eq!(c_bad, 16);
     assert!(String::from_utf8_lossy(&out_bad.stderr).contains("--bogus"));
 }
+
+#[test]
+fn timfix_nodcopy_sparse_and_io_controls() {
+    use std::os::unix::fs::MetadataExt;
+
+    let tmp = TempDir::new().unwrap();
+    let src = tmp.path().join("src");
+    let dst = tmp.path().join("dst");
+
+    // 1. /TIMFIX updates timestamp on same-size file without overwriting existing bytes
+    write_with_mtime(&src.join("data.bin"), b"ABCDEF", 1_700_005_000);
+    write_with_mtime(&dst.join("data.bin"), b"ZZZZZZ", 1_700_000_000);
+
+    let (c_tf, _) = run_robo(&[src.to_str().unwrap(), dst.to_str().unwrap(), "/TIMFIX"]);
+    assert_eq!(c_tf, 1);
+    assert_eq!(fs::read(dst.join("data.bin")).unwrap(), b"ZZZZZZ");
+    let src_mt = fs::metadata(src.join("data.bin")).unwrap().modified().unwrap();
+    let dst_mt = fs::metadata(dst.join("data.bin")).unwrap().modified().unwrap();
+    assert_eq!(src_mt, dst_mt);
+
+    // 2. /SPARSE:YES creates a genuine sparse file with fewer allocated blocks than logical size
+    let sparse_src = tmp.path().join("sparse_src");
+    let sparse_dst = tmp.path().join("sparse_dst");
+    let mut sparse_payload = vec![0u8; 4 * 1024 * 1024];
+    sparse_payload[0] = 0xAA;
+    sparse_payload[4 * 1024 * 1024 - 1] = 0xBB;
+    write_with_mtime(&sparse_src.join("disk.img"), &sparse_payload, 1_700_000_100);
+
+    let (c_sp, _) = run_robo(&[
+        sparse_src.to_str().unwrap(),
+        sparse_dst.to_str().unwrap(),
+        "/SPARSE:YES",
+        "/NODCOPY",
+        "/IOMAXSIZE:64K",
+        "/IORATE:100M",
+        "/THRESHOLD:1M",
+        "/ETA",
+    ]);
+    assert_eq!(c_sp, 1);
+    let out_meta = fs::metadata(sparse_dst.join("disk.img")).unwrap();
+    assert_eq!(out_meta.len(), 4 * 1024 * 1024);
+    assert!(out_meta.blocks() * 512 < out_meta.len());
+    assert_eq!(fs::read(sparse_dst.join("disk.img")).unwrap(), sparse_payload);
+
+    // 3. /J (O_DIRECT with clean fallback on tmpfs/unsupported FS)
+    let j_dst = tmp.path().join("j_dst");
+    let (c_j, _) = run_robo(&[
+        sparse_src.to_str().unwrap(),
+        j_dst.to_str().unwrap(),
+        "/J",
+    ]);
+    assert_eq!(c_j, 1);
+    assert_eq!(fs::read(j_dst.join("disk.img")).unwrap(), sparse_payload);
+}

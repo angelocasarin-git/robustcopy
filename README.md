@@ -72,6 +72,10 @@ robustcopy /home/user/project /mnt/backup/project -e -j 8 --exclude-dir target n
 | `/DCOPY:flags` | Directory properties to copy (`D`=Data, `A`=Attributes/mode, `T`=Timestamps). Default: `DA`. |
 | `/COPYALL` | Equivalent to `/COPY:DATSOU`. |
 | `/NOCOPY` | Copy no file info (useful with `/PURGE`). |
+| `/NODCOPY` (`--no-dcopy`) | Copy no directory info (overrides `/DCOPY`). |
+| `/TIMFIX` (`--timfix`) | Fix file timestamps on existing same-size files without re-copying data. |
+| `/J` (`--unbuffered`) | Copy using unbuffered I/O (`O_DIRECT` when supported by filesystem). |
+| `/SPARSE:YES\|NO` (`--sparse`) | Preserve zero-filled regions as sparse holes (`YES`) or write zeros (`NO`). |
 | `/PURGE` | Delete destination files and directories that no longer exist in source. |
 | `/MIR` | Mirror directory tree (equivalent to `/E` + `/PURGE`). |
 | `/MOV` | Move files (delete source files after successful copy). |
@@ -82,7 +86,10 @@ robustcopy /home/user/project /mnt/backup/project -e -j 8 --exclude-dir target n
 | `/XJD` | Exclude symbolic links for directories. |
 | `/XJF` | Exclude symbolic links for files. |
 | `/MT[:n]` | Multi-threaded copy with `n` threads (default `8`, range `1..=128`). Incompatible with `/IPG`. |
-| `/IPG:ms` | Inter-packet gap in milliseconds between 64 KiB chunks. Incompatible with `/MT`. |
+| `/IPG:ms` | Inter-packet gap in milliseconds between chunks. Incompatible with `/MT`. |
+| `/IOMAXSIZE:n` (`--io-max-size`) | Requested max I/O size per read/write cycle (`K`/`M`/`G` suffix). |
+| `/IORATE:n` (`--io-rate`) | Throttle copy throughput to `n` bytes/sec (`K`/`M`/`G` suffix). |
+| `/THRESHOLD:n` (`--io-threshold`) | Minimum file size threshold for `/IORATE` and `/IOMAXSIZE`. |
 
 ### File Selection Options
 | Switch | Description |
@@ -107,11 +114,14 @@ robustcopy /home/user/project /mnt/backup/project -e -j 8 --exclude-dir target n
 | :--- | :--- |
 | `/R:n` | Number of retries on failed copies (default `1000000`). |
 | `/W:n` | Wait time in seconds between retries (default `30`). |
+| `/RH:hhmm-hhmm` (`--run-hours`) | Run hours window during which new copies may start (supports overnight). |
+| `/PF` (`--per-file`) | Check `/RH` run hours window before each file rather than only per pass. |
 | `/MON:n` / `/MOT:m` | Monitor source tree; re-run when `n` changes occur or after `m` minutes if changed. |
 | `/L` | List-only (dry-run: performs no copy, timestamp, or delete operations). |
 | `/X` / `/V` | Report all extra files (`/X`) or verbose skipped files (`/V`). |
 | `/TS` / `/FP` / `/BYTES` | Show timestamps (`/TS`), full source paths (`/FP`), or raw byte sizes (`/BYTES`). |
 | `/NS` / `/NC` / `/NFL` / `/NDL` / `/NP` | Suppress size, class, file list, dir list, or progress output. |
+| `/ETA` (`--eta`) | Show live percentage and estimated time remaining on terminal stderr. |
 | `/NJH` / `/NJS` | Suppress job header (`/NJH`) or job summary (`/NJS`). |
 | `/LOG:file` / `/LOG+:file` | Write or append output to `file` (also `/UNILOG:` / `/UNILOG+:`). |
 | `/TEE` | Output to stdout in addition to the log file. |

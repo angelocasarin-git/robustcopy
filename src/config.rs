@@ -278,6 +278,12 @@ pub struct Config {
     pub exclude_file_junctions: bool,
     pub mt_threads: Option<usize>,
     pub ipg_ms: Option<u64>,
+    pub unbuffered: bool,
+    pub sparse: Option<bool>,
+    pub timfix: bool,
+    pub io_max_size: Option<u64>,
+    pub io_rate: Option<u64>,
+    pub io_threshold: Option<u64>,
 
     // Selection options
     pub exclude_files: Vec<String>,
@@ -298,9 +304,11 @@ pub struct Config {
     pub include_attrs: Option<AttrFlags>,
     pub exclude_attrs: Option<AttrFlags>,
 
-    // Retry options
+    // Retry & schedule options
     pub retries: u64,
     pub wait_secs: u64,
+    pub run_hours: Option<(u16, u16)>,
+    pub per_file: bool,
 
     // Monitor options
     pub mon_changes: Option<u64>,
@@ -320,6 +328,7 @@ pub struct Config {
     pub no_progress: bool,
     pub no_job_header: bool,
     pub no_job_summary: bool,
+    pub eta: bool,
     pub tee: bool,
     pub log_target: Option<LogTarget>,
 
@@ -358,6 +367,12 @@ impl Default for Config {
             exclude_file_junctions: false,
             mt_threads: None,
             ipg_ms: None,
+            unbuffered: false,
+            sparse: None,
+            timfix: false,
+            io_max_size: None,
+            io_rate: None,
+            io_threshold: None,
 
             exclude_files: Vec::new(),
             exclude_dirs: Vec::new(),
@@ -379,6 +394,8 @@ impl Default for Config {
 
             retries: 1_000_000,
             wait_secs: 30,
+            run_hours: None,
+            per_file: false,
 
             mon_changes: None,
             mot_minutes: None,
@@ -396,6 +413,7 @@ impl Default for Config {
             no_progress: false,
             no_job_header: false,
             no_job_summary: false,
+            eta: false,
             tee: false,
             log_target: None,
 
