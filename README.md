@@ -1,4 +1,4 @@
-# RoboRustCopy (`roborustcopy`)
+# RobustCopy (`robustcopy`)
 
 A faithful, high-performance Rust implementation of Microsoft's `robocopy.exe` (Robust File Copy) for Linux, preserving authentic `/SWITCH` command-line syntax, classic tabular reporting, `.rcj` job files, multi-threaded transfers, restartable mode, and bitmapped exit codes.
 
@@ -6,34 +6,39 @@ A faithful, high-performance Rust implementation of Microsoft's `robocopy.exe` (
 
 ```bash
 cargo build --release
-install -Dm755 target/release/roborustcopy ~/.local/bin/roborustcopy
+install -Dm755 target/release/robustcopy ~/.local/bin/robustcopy
 ```
 
 ## Quick Start
 
 ```bash
 # Mirror a directory tree (dry-run first with /L)
-roborustcopy /path/to/src /path/to/dst /MIR /L
-roborustcopy /path/to/src /path/to/dst /MIR
+robustcopy /path/to/src /path/to/dst /MIR /L
+robustcopy /path/to/src /path/to/dst /MIR
 
 # Multi-threaded copy with exclusions and logging
-roborustcopy /home/user/project /mnt/backup/project /E /MT:8 /XD target node_modules /XF *.tmp /R:3 /W:5 /LOG+:/tmp/backup.log /TEE
+robustcopy /home/user/project /mnt/backup/project /E /MT:8 /XD target node_modules /XF *.tmp /R:3 /W:5 /LOG+:/tmp/backup.log /TEE
 
 # Restartable copy for large files
-roborustcopy /mnt/source /mnt/dest *.iso /Z /R:5 /W:10
+robustcopy /mnt/source /mnt/dest *.iso /Z /R:5 /W:10
 
 # Save and replay a reusable .rcj job
-roborustcopy /path/to/src /path/to/dst /MIR /R:2 /W:5 /SAVE:daily_backup /QUIT
-roborustcopy /JOB:daily_backup.rcj
+robustcopy /path/to/src /path/to/dst /MIR /R:2 /W:5 /SAVE:daily_backup /QUIT
+robustcopy /JOB:daily_backup.rcj
 ```
 
 ## Syntax
 
 ```text
-roborustcopy <source> <destination> [<file>[ ...]] [<options>]
+robustcopy <source> <destination> [<file>[ ...]] [<options>]
 ```
 
-Switches are case-insensitive (`/mir`, `/MIR`, `/Mt:8`). Linux absolute paths (such as `/home/user/src` or `/tmp/skip.txt` after `/XF` or `/XD`) are automatically disambiguated from `/SWITCH` flags.
+Supports **hybrid syntax**: both classic Robocopy `/SWITCH` flags (case-insensitive: `/mir`, `/MIR`, `/Mt:8`) and Unix/Linux `-short` / `--long` flags (`--mirror`, `--dry-run`, `-n`, `-r 3`, `-w 5`, `-j 8`, `--exclude`, `--exclude-dir`, `--log`, `--`) can be used or mixed freely. Linux absolute paths (such as `/home/user/src` or `/tmp/skip.txt` after `/XF` or `--exclude`) are automatically disambiguated from `/SWITCH` flags.
+
+```bash
+# Unix/Linux style equivalent
+robustcopy /home/user/project /mnt/backup/project -e -j 8 --exclude-dir target node_modules --exclude '*.tmp' -r 3 -w 5 --log-append /tmp/backup.log --tee
+```
 
 ## Supported Switches
 
@@ -43,7 +48,7 @@ Switches are case-insensitive (`/mir`, `/MIR`, `/Mt:8`). Linux absolute paths (s
 | `/S` | Copy subdirectories, excluding empty directories. |
 | `/E` | Copy subdirectories, including empty directories. |
 | `/LEV:n` | Copy only the top `n` levels of the source directory tree. |
-| `/Z` | Restartable mode (writes `.<name>.roborustcopy.part` + `.meta` and resumes on retry). |
+| `/Z` | Restartable mode (writes `.<name>.robustcopy.part` + `.meta` and resumes on retry). |
 | `/CREATE` | Create directory tree and zero-length files only. |
 | `/SL` | Copy symbolic links as links instead of dereferencing targets. |
 | `/COPY:flags` | File properties to copy (`D`=Data, `A`=Attributes/mode, `T`=Timestamps, `S`=Security/mode, `O`=Owner, `U`=Auditing). Default: `DAT`. |
@@ -98,7 +103,7 @@ Switches are case-insensitive (`/mir`, `/MIR`, `/Mt:8`). Linux absolute paths (s
 
 ## Bitmapped Exit Codes
 
-RoboRustCopy returns Microsoft Robocopy's standard bitmapped exit codes:
+RobustCopy returns Microsoft Robocopy's standard bitmapped exit codes:
 
 | Code | Meaning |
 | :--- | :--- |

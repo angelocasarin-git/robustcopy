@@ -134,7 +134,7 @@ pub fn print_header(logger: &Logger, cfg: &Config, started_at: SystemTime) {
     logger.line("");
     logger.line(sep);
     logger.line(&format!(
-        "   ROBORUSTCOPY :: Robust File Copy for Linux  v{}",
+        "   ROBUSTCOPY :: Robust File Copy for Linux  v{}",
         env!("CARGO_PKG_VERSION")
     ));
     logger.line(sep);

@@ -19,7 +19,7 @@ pub fn run(args: &[String], interrupted: &AtomicBool) -> u8 {
             0
         }
         Ok(ParseOutcome::Version) => {
-            println!("roborustcopy {}", env!("CARGO_PKG_VERSION"));
+            println!("robustcopy {}", env!("CARGO_PKG_VERSION"));
             0
         }
         Ok(ParseOutcome::Quit(cfg)) => {
@@ -32,8 +32,8 @@ pub fn run(args: &[String], interrupted: &AtomicBool) -> u8 {
         Ok(ParseOutcome::Run(cfg)) => engine::execute(&cfg, interrupted),
         Err(msg) => {
             eprintln!("ERROR : {msg}");
-            eprintln!("       Simple Usage :: roborustcopy source destination /MIR");
-            eprintln!("       For more help :: roborustcopy /?");
+            eprintln!("       Simple Usage :: robustcopy source destination /MIR");
+            eprintln!("       For more help :: robustcopy /?");
             16
         }
     }

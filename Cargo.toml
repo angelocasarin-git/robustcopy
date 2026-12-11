@@ -1,5 +1,5 @@
 [package]
-name = "roborustcopy"
+name = "robustcopy"
 version = "0.1.0"
 edition = "2024"
 description = "A faithful, high-performance Rust implementation of Microsoft Robocopy for Linux"

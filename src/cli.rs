@@ -53,6 +53,9 @@ pub fn parse_args(args: &[String]) -> Result<ParseOutcome, String> {
     }
 
     for a in args {
+        if a == "--" {
+            break;
+        }
         if a == "/?" || a == "-?" || a == "-h" || a == "--help" {
             return Ok(ParseOutcome::Help);
         }
@@ -87,30 +90,238 @@ pub fn parse_args(args: &[String]) -> Result<ParseOutcome, String> {
     Ok(ParseOutcome::Run(cfg))
 }
 
+fn map_long_flag(name: &str) -> Option<&'static str> {
+    match name.to_ascii_lowercase().as_str() {
+        "s" | "subdirs" => Some("S"),
+        "e" | "empty-subdirs" => Some("E"),
+        "lev" | "max-depth" => Some("LEV"),
+        "z" | "restartable" => Some("Z"),
+        "purge" => Some("PURGE"),
+        "mir" | "mirror" => Some("MIR"),
+        "mov" | "move-files" => Some("MOV"),
+        "move" => Some("MOVE"),
+        "create" => Some("CREATE"),
+        "sl" | "symlinks" | "copy-links" => Some("SL"),
+        "copy" => Some("COPY"),
+        "copyall" | "copy-all" => Some("COPYALL"),
+        "nocopy" | "no-copy" => Some("NOCOPY"),
+        "dcopy" | "dir-copy" => Some("DCOPY"),
+        "fft" | "fat-times" => Some("FFT"),
+        "dst" => Some("DST"),
+        "xj" | "exclude-symlinks" => Some("XJ"),
+        "xjd" | "exclude-dir-symlinks" => Some("XJD"),
+        "xjf" | "exclude-file-symlinks" => Some("XJF"),
+        "mt" | "threads" => Some("MT"),
+        "ipg" => Some("IPG"),
+        "if" | "include" => Some("IF"),
+        "xf" | "exclude" => Some("XF"),
+        "xd" | "exclude-dir" => Some("XD"),
+        "xc" | "exclude-changed" => Some("XC"),
+        "xn" | "exclude-newer" => Some("XN"),
+        "xo" | "exclude-older" => Some("XO"),
+        "xl" | "exclude-lonely" => Some("XL"),
+        "xx" | "exclude-extra" => Some("XX"),
+        "is" | "include-same" => Some("IS"),
+        "it" | "include-tweaked" => Some("IT"),
+        "max" | "max-size" => Some("MAX"),
+        "min" | "min-size" => Some("MIN"),
+        "maxage" | "max-age" => Some("MAXAGE"),
+        "minage" | "min-age" => Some("MINAGE"),
+        "maxlad" | "max-lad" => Some("MAXLAD"),
+        "minlad" | "min-lad" => Some("MINLAD"),
+        "ia" | "include-attrs" => Some("IA"),
+        "xa" | "exclude-attrs" => Some("XA"),
+        "r" | "retries" | "retry" => Some("R"),
+        "w" | "wait" => Some("W"),
+        "mon" | "monitor-changes" => Some("MON"),
+        "mot" | "monitor-time" => Some("MOT"),
+        "l" | "list-only" | "dry-run" => Some("L"),
+        "v" | "verbose" => Some("V"),
+        "x" | "report-extra" => Some("X"),
+        "ts" | "timestamps" => Some("TS"),
+        "fp" | "full-path" => Some("FP"),
+        "bytes" => Some("BYTES"),
+        "ns" | "no-size" => Some("NS"),
+        "nc" | "no-class" => Some("NC"),
+        "nfl" | "no-file-list" => Some("NFL"),
+        "ndl" | "no-dir-list" => Some("NDL"),
+        "np" | "no-progress" => Some("NP"),
+        "njh" | "no-job-header" => Some("NJH"),
+        "njs" | "no-job-summary" => Some("NJS"),
+        "tee" => Some("TEE"),
+        "log" => Some("LOG"),
+        "log+" | "log-append" => Some("LOG+"),
+        "unilog" => Some("UNILOG"),
+        "unilog+" | "unilog-append" => Some("UNILOG+"),
+        "job" => Some("JOB"),
+        "save" => Some("SAVE"),
+        "quit" => Some("QUIT"),
+        "nosd" => Some("NOSD"),
+        "nodd" => Some("NODD"),
+        "sd" | "source" => Some("SD"),
+        "dd" | "dest" | "destination" => Some("DD"),
+        _ => None,
+    }
+}
+
+fn map_short_flag(ch: char) -> Option<&'static str> {
+    match ch {
+        's' => Some("S"),
+        'e' => Some("E"),
+        'z' => Some("Z"),
+        'l' | 'n' => Some("L"),
+        'v' => Some("V"),
+        'x' => Some("X"),
+        'r' => Some("R"),
+        'w' => Some("W"),
+        'j' => Some("MT"),
+        _ => None,
+    }
+}
+
+fn switch_requires_value(key: &str) -> bool {
+    matches!(
+        key,
+        "LEV"
+            | "COPY"
+            | "DCOPY"
+            | "IPG"
+            | "MAX"
+            | "MIN"
+            | "MAXAGE"
+            | "MINAGE"
+            | "MAXLAD"
+            | "MINLAD"
+            | "IA"
+            | "XA"
+            | "R"
+            | "W"
+            | "MON"
+            | "MOT"
+            | "LOG"
+            | "LOG+"
+            | "UNILOG"
+            | "UNILOG+"
+            | "JOB"
+            | "SAVE"
+            | "SD"
+            | "DD"
+    )
+}
+
 fn parse_tokens(
     tokens: &[String],
     cfg: &mut Config,
     list_mode: &mut ListMode,
     job_depth: &mut usize,
 ) -> Result<(), String> {
-    for tok in tokens {
-        if is_known_switch(tok) {
+    let mut i = 0usize;
+    let mut end_of_options = false;
+    while i < tokens.len() {
+        let tok = &tokens[i];
+
+        if !end_of_options && tok == "--" {
             *list_mode = ListMode::None;
-            apply_switch(tok, cfg, list_mode, job_depth)?;
+            end_of_options = true;
+            i += 1;
             continue;
+        }
+
+        if !end_of_options && is_known_switch(tok) {
+            *list_mode = ListMode::None;
+            let after_slash = &tok[1..];
+            let (raw_key, raw_val) = match after_slash.split_once(':') {
+                Some((k, v)) => (k, Some(v)),
+                None => (after_slash, None),
+            };
+            apply_switch_key(tok, &raw_key.to_ascii_uppercase(), raw_val, cfg, list_mode, job_depth)?;
+            i += 1;
+            continue;
+        }
+
+        if !end_of_options && tok.starts_with("--") && tok.len() > 2 {
+            *list_mode = ListMode::None;
+            let body = &tok[2..];
+            let (raw_name, inline_val) = if let Some((k, v)) = body.split_once('=') {
+                (k, Some(v))
+            } else if let Some((k, v)) = body.split_once(':') {
+                (k, Some(v))
+            } else {
+                (body, None)
+            };
+            let key = map_long_flag(raw_name)
+                .ok_or_else(|| format!("Invalid Parameter : \"{tok}\""))?;
+            let mut val_owned: Option<String> = inline_val.map(|s| s.to_string());
+            if val_owned.is_none()
+                && (switch_requires_value(key) || raw_name.eq_ignore_ascii_case("threads"))
+            {
+                if i + 1 >= tokens.len() {
+                    return Err(format!("Invalid Parameter : \"{tok}\" (missing value for --{raw_name})"));
+                }
+                i += 1;
+                val_owned = Some(tokens[i].clone());
+            }
+            apply_switch_key(tok, key, val_owned.as_deref(), cfg, list_mode, job_depth)?;
+            i += 1;
+            continue;
+        }
+
+        if !end_of_options && tok.starts_with('-') && tok.len() > 1 {
+            *list_mode = ListMode::None;
+            let body = &tok[1..];
+            let (flag_part, inline_val) = if let Some((k, v)) = body.split_once('=') {
+                (k, Some(v))
+            } else if let Some((k, v)) = body.split_once(':') {
+                (k, Some(v))
+            } else {
+                (body, None)
+            };
+            let chars: Vec<char> = flag_part.chars().collect();
+            if chars.len() == 1 {
+                let ch = chars[0];
+                let key = map_short_flag(ch)
+                    .ok_or_else(|| format!("Invalid Parameter : \"{tok}\""))?;
+                let mut val_owned: Option<String> = inline_val.map(|s| s.to_string());
+                if val_owned.is_none() && (switch_requires_value(key) || key == "MT") {
+                    if i + 1 >= tokens.len() {
+                        return Err(format!("Invalid Parameter : \"{tok}\" (missing value for -{ch})"));
+                    }
+                    i += 1;
+                    val_owned = Some(tokens[i].clone());
+                }
+                apply_switch_key(tok, key, val_owned.as_deref(), cfg, list_mode, job_depth)?;
+                i += 1;
+                continue;
+            } else if inline_val.is_none() {
+                for ch in chars {
+                    let key = map_short_flag(ch)
+                        .ok_or_else(|| format!("Invalid Parameter : \"{tok}\""))?;
+                    if switch_requires_value(key) || key == "MT" {
+                        return Err(format!("Invalid Parameter : \"{tok}\""));
+                    }
+                    apply_switch_key(tok, key, None, cfg, list_mode, job_depth)?;
+                }
+                i += 1;
+                continue;
+            } else {
+                return Err(format!("Invalid Parameter : \"{tok}\""));
+            }
         }
 
         match *list_mode {
             ListMode::IncludeFiles => {
                 cfg.include_files.push(tok.clone());
+                i += 1;
                 continue;
             }
             ListMode::ExcludeFiles => {
                 cfg.exclude_files.push(tok.clone());
+                i += 1;
                 continue;
             }
             ListMode::ExcludeDirs => {
                 cfg.exclude_dirs.push(tok.clone());
+                i += 1;
                 continue;
             }
             ListMode::None => {}
@@ -120,29 +331,25 @@ fn parse_tokens(
             cfg.source = Some(PathBuf::from(tok));
         } else if cfg.destination.is_none() && !cfg.nodd {
             cfg.destination = Some(PathBuf::from(tok));
-        } else if tok.starts_with('/') && !tok[1..].contains('/') {
+        } else if !end_of_options && tok.starts_with('/') && !tok[1..].contains('/') {
             // Single-slash unknown switch typo (e.g. `/MIRR`) rather than a nested Linux path.
             return Err(format!("Invalid Parameter : \"{tok}\""));
         } else {
             cfg.include_files.push(tok.clone());
         }
+        i += 1;
     }
     Ok(())
 }
 
-fn apply_switch(
+fn apply_switch_key(
     tok: &str,
+    key: &str,
+    raw_val: Option<&str>,
     cfg: &mut Config,
     list_mode: &mut ListMode,
     job_depth: &mut usize,
 ) -> Result<(), String> {
-    let after_slash = &tok[1..];
-    let (raw_key, raw_val) = match after_slash.split_once(':') {
-        Some((k, v)) => (k, Some(v)),
-        None => (after_slash, None),
-    };
-    let key = raw_key.to_ascii_uppercase();
-
     let require_val = |k: &str| -> Result<&str, String> {
         raw_val
             .filter(|v| !v.is_empty())
@@ -157,7 +364,7 @@ fn apply_switch(
         }
     };
 
-    match key.as_str() {
+    match key {
         "S" => {
             forbid_val()?;
             cfg.subdirs = true;
@@ -503,8 +710,19 @@ fn apply_switch(
         _ => return Err(format!("Invalid Parameter : \"{tok}\"")),
     }
 
-    if !matches!(key.as_str(), "IF" | "XF" | "XD" | "SD" | "DD" | "JOB" | "SAVE") {
-        cfg.raw_options_summary.push(tok.to_string());
+    if !matches!(key, "IF" | "XF" | "XD" | "SD" | "DD" | "JOB" | "SAVE") {
+        let summary_tok = if let Some(v) = raw_val {
+            if tok.starts_with('/') {
+                tok.to_string()
+            } else {
+                format!("/{key}:{v}")
+            }
+        } else if tok.starts_with('/') {
+            tok.to_string()
+        } else {
+            format!("/{key}")
+        };
+        cfg.raw_options_summary.push(summary_tok);
     }
 
     Ok(())
@@ -658,7 +876,7 @@ fn quote_if_needed(s: &str) -> String {
 pub fn write_job_file(path: &Path, cfg: &Config) -> Result<(), String> {
     let mut out = String::new();
     out.push_str("::\n");
-    out.push_str(":: RoboRustCopy Job\n");
+    out.push_str(":: RobustCopy Job\n");
     out.push_str("::\n\n");
 
     if let Some(ref sd) = cfg.source {
@@ -861,14 +1079,26 @@ pub fn write_job_file(path: &Path, cfg: &Config) -> Result<(), String> {
 
 pub fn help_text() -> &'static str {
     r#"-------------------------------------------------------------------------------
-   ROBORUSTCOPY :: Robust File Copy for Linux (Rust Robocopy)
+   ROBUSTCOPY :: Robust File Copy for Linux (Rust Robocopy)
 -------------------------------------------------------------------------------
 
-  Usage :: roborustcopy source destination [file [file]...] [options]
+  Usage :: robustcopy source destination [file [file]...] [options]
 
         source :: Source Directory (/path/to/src or ./src).
    destination :: Destination Dir  (/path/to/dst or ./dst).
           file :: File(s) to copy  (names/wildcards: default is "*").
+
+  Both Robocopy /SWITCH syntax and Unix/Linux -short / --long flags are
+  supported and can be mixed freely (use `--` to end option parsing).
+
+  Common Unix/Linux aliases:
+    -s / --subdirs (/S), -e / --empty-subdirs (/E), --lev / --max-depth N,
+    -z / --restartable (/Z), --mir / --mirror (/MIR), --purge (/PURGE),
+    -n / -l / --dry-run / --list-only (/L), -v / --verbose (/V),
+    -x / --report-extra (/X), -j N / --threads N / --mt[=N] (/MT[:N]),
+    -r N / --retries N (/R:N), -w N / --wait N (/W:N),
+    --exclude / --xf, --exclude-dir / --xd, --include / --if,
+    --log FILE, --log-append FILE, --tee, -h / --help, -V / --version.
 
 ::
 :: Copy options :
@@ -1112,5 +1342,68 @@ mod tests {
         assert!(cfg.empty_subdirs);
         assert_eq!(cfg.retries, 2);
         assert_eq!(cfg.wait_secs, 1);
+    }
+
+    #[test]
+    fn parses_unix_and_hybrid_flags() {
+        let out = parse_args(&s(&[
+            "/tmp/src",
+            "/tmp/dst",
+            "--mirror",
+            "--dry-run",
+            "-v",
+            "-r",
+            "3",
+            "-w",
+            "2",
+            "--threads",
+            "6",
+            "--exclude-dir",
+            "target",
+            "node_modules",
+            "--exclude",
+            "*.tmp",
+            "--log-append",
+            "/tmp/hybrid.log",
+            "/TEE",
+        ]))
+        .unwrap();
+
+        let ParseOutcome::Run(cfg) = out else {
+            panic!("expected Run");
+        };
+        assert!(cfg.mirror && cfg.empty_subdirs && cfg.purge);
+        assert!(cfg.list_only && cfg.verbose && cfg.tee);
+        assert_eq!(cfg.retries, 3);
+        assert_eq!(cfg.wait_secs, 2);
+        assert_eq!(cfg.mt_threads, Some(6));
+        assert_eq!(cfg.exclude_dirs, vec!["target", "node_modules"]);
+        assert_eq!(cfg.exclude_files, vec!["*.tmp"]);
+        assert_eq!(
+            cfg.log_target,
+            Some(LogTarget {
+                path: PathBuf::from("/tmp/hybrid.log"),
+                append: true,
+                unicode: false,
+            })
+        );
+    }
+
+    #[test]
+    fn supports_bundled_short_flags_end_of_options_and_rejects_unknown_unix_flags() {
+        let out = parse_args(&s(&["-ezv", "-j", "4", "--", "-src", "/tmp/dst"])).unwrap();
+        let ParseOutcome::Run(cfg) = out else {
+            panic!("expected Run");
+        };
+        assert!(cfg.empty_subdirs && cfg.restartable && cfg.verbose);
+        assert_eq!(cfg.mt_threads, Some(4));
+        assert_eq!(cfg.source, Some(PathBuf::from("-src")));
+        assert_eq!(cfg.destination, Some(PathBuf::from("/tmp/dst")));
+
+        let err = parse_args(&s(&["/tmp/a", "/tmp/b", "--nonexistent"])).unwrap_err();
+        assert!(err.contains("--nonexistent"));
+
+        let err_short = parse_args(&s(&["/tmp/a", "/tmp/b", "-q"])).unwrap_err();
+        assert!(err_short.contains("-q"));
     }
 }

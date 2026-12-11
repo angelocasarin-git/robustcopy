@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::thread;
 use std::time::Duration;
 
-pub const PART_SUFFIX: &str = ".roborustcopy.part";
-pub const META_SUFFIX: &str = ".roborustcopy.part.meta";
+pub const PART_SUFFIX: &str = ".robustcopy.part";
+pub const META_SUFFIX: &str = ".robustcopy.part.meta";
 
 pub fn is_restart_temp_name(name: &str) -> bool {
     name.ends_with(PART_SUFFIX) || name.ends_with(META_SUFFIX)

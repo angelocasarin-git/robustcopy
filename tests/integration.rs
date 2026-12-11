@@ -7,14 +7,14 @@ use std::process::{Command, Output};
 use tempfile::TempDir;
 
 fn bin_path() -> &'static str {
-    env!("CARGO_BIN_EXE_roborustcopy")
+    env!("CARGO_BIN_EXE_robustcopy")
 }
 
 fn run_robo(args: &[&str]) -> (i32, Output) {
     let out = Command::new(bin_path())
         .args(args)
         .output()
-        .expect("failed to execute roborustcopy");
+        .expect("failed to execute robustcopy");
     let code = out.status.code().expect("process terminated by signal");
     (code, out)
 }
@@ -48,12 +48,12 @@ fn help_and_version_exit_zero() {
     let (code, out) = run_robo(&["/?"]);
     assert_eq!(code, 0);
     let stdout = String::from_utf8_lossy(&out.stdout);
-    assert!(stdout.contains("ROBORUSTCOPY"));
+    assert!(stdout.contains("ROBUSTCOPY"));
     assert!(stdout.contains("/MIR"));
 
     let (vcode, vout) = run_robo(&["--version"]);
     assert_eq!(vcode, 0);
-    assert!(String::from_utf8_lossy(&vout.stdout).contains("roborustcopy"));
+    assert!(String::from_utf8_lossy(&vout.stdout).contains("robustcopy"));
 }
 
 #[test]
@@ -399,8 +399,8 @@ fn restartable_z_resumes_and_cleans_part_files() {
     write_with_mtime(&src_file, &payload, 1_700_000_123);
 
     // Pre-seed partial file and metadata
-    let part = dst.join(".archive.bin.roborustcopy.part");
-    let meta = dst.join(".archive.bin.roborustcopy.part.meta");
+    let part = dst.join(".archive.bin.robustcopy.part");
+    let meta = dst.join(".archive.bin.robustcopy.part.meta");
     fs::write(&part, &payload[..60_000]).unwrap();
     fs::write(&meta, format!("{} 1700000123 0\n", payload.len())).unwrap();
 
@@ -552,7 +552,7 @@ fn logging_switches_and_job_files() {
     assert_eq!(c_j, 1);
     assert!(dst.join("doc.txt").exists());
     let log_txt = fs::read_to_string(&log_file).unwrap();
-    assert!(log_txt.contains("ROBORUSTCOPY"));
+    assert!(log_txt.contains("ROBUSTCOPY"));
     assert!(log_txt.contains("New File"));
     assert!(log_txt.contains(&src.join("doc.txt").display().to_string()));
     assert_eq!(log_txt, String::from_utf8_lossy(&out_j.stdout));
@@ -572,4 +572,51 @@ fn logging_switches_and_job_files() {
     assert!(String::from_utf8_lossy(&out_app.stdout).is_empty());
     let appended = fs::read_to_string(&log_file).unwrap();
     assert!(appended.len() >= log_txt.len());
+}
+
+#[test]
+fn hybrid_unix_flags_and_invalid_unix_flag_contraprova() {
+    let tmp = TempDir::new().unwrap();
+    let src = tmp.path().join("src");
+    let dst = tmp.path().join("dst");
+    write_with_mtime(&src.join("keep.txt"), b"hello", 1_700_000_100);
+    write_with_mtime(&src.join("skip.tmp"), b"temp", 1_700_000_100);
+    write_with_mtime(&dst.join("extra.txt"), b"old", 1_700_000_100);
+
+    // Dry-run with hybrid Unix + Robocopy flags
+    let (c_dry, _) = run_robo(&[
+        src.to_str().unwrap(),
+        dst.to_str().unwrap(),
+        "--mirror",
+        "-n",
+        "--exclude",
+        "*.tmp",
+        "-j",
+        "2",
+    ]);
+    assert_eq!(c_dry, 3);
+    assert!(!dst.join("keep.txt").exists());
+    assert!(dst.join("extra.txt").exists());
+
+    // Real run
+    let (c_real, _) = run_robo(&[
+        src.to_str().unwrap(),
+        dst.to_str().unwrap(),
+        "--mirror",
+        "--exclude",
+        "*.tmp",
+        "-r",
+        "1",
+        "-w",
+        "0",
+    ]);
+    assert_eq!(c_real, 3);
+    assert_eq!(fs::read(dst.join("keep.txt")).unwrap(), b"hello");
+    assert!(!dst.join("skip.tmp").exists());
+    assert!(!dst.join("extra.txt").exists());
+
+    // Contraprova: unknown Unix flag must fail with exit code 16
+    let (c_bad, out_bad) = run_robo(&[src.to_str().unwrap(), dst.to_str().unwrap(), "--bogus"]);
+    assert_eq!(c_bad, 16);
+    assert!(String::from_utf8_lossy(&out_bad.stderr).contains("--bogus"));
 }
