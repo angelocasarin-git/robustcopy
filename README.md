@@ -4,7 +4,24 @@ A high-performance Rust file copy and sync CLI (Command-Line Interface) for Linu
 
 ## Installation
 
+### Option 1: Pre-built Linux x86_64 binary (no Rust required)
+
 ```bash
+curl -fsSLO https://github.com/angelocasarin-git/robustcopy/releases/download/v0.1.0/robustcopy-0.1.0-linux-x86_64.tar.gz
+curl -fsSLO https://github.com/angelocasarin-git/robustcopy/releases/download/v0.1.0/robustcopy-0.1.0-linux-x86_64.tar.gz.sha256
+sha256sum -c robustcopy-0.1.0-linux-x86_64.tar.gz.sha256
+tar -xzf robustcopy-0.1.0-linux-x86_64.tar.gz
+install -Dm755 robustcopy-0.1.0-linux-x86_64/robustcopy ~/.local/bin/robustcopy
+robustcopy --version
+```
+
+*(Ensure `~/.local/bin` is in your `PATH`, or install system-wide with `sudo install -Dm755 robustcopy-0.1.0-linux-x86_64/robustcopy /usr/local/bin/robustcopy`.)*
+
+### Option 2: Build from source (requires Rust / Cargo)
+
+```bash
+git clone https://github.com/angelocasarin-git/robustcopy.git
+cd robustcopy
 cargo build --release
 install -Dm755 target/release/robustcopy ~/.local/bin/robustcopy
 ```
